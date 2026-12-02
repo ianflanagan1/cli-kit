@@ -43,9 +43,9 @@ Tools also follow these rules, which cli-kit can't enforce:
 
 Each tool is its own repository in `~/projects/cli/<tool>`, a uv project in its own devbox. Copy repo-tools for the shape:
 
-1. `devbox.json` with `python@3.13`, `uv` and `go-task`, plus the programs its commands run, and `"UV_PYTHON_DOWNLOADS": "never"`, so uv uses devbox's Python. It defines no scripts.
+1. `devbox.json` with `python@3.13`, `uv` and `go-task`, plus the programs its commands run, and `"UV_PYTHON_DOWNLOADS": "never"`, so uv uses devbox's Python. It defines no scripts. Beside it, the `.envrc` that `devbox generate direnv` writes, committed, so direnv puts the devbox's tools on the PATH in the tool's directory.
 2. `pyproject.toml` depending on `cli-kit`, naming its commands under `[project.scripts]`, with its code in `src/<package>/` and its tests in `tests/`. Pin cli-kit to a release tag on GitHub, `cli-kit = { git = "https://github.com/ianflanagan1/cli-kit", tag = "v0.1.0" }` under `[tool.uv.sources]`, never to a branch or a sibling checkout's path, so the tool builds the same way on any machine. Take another tool's library the same way. To release, raise `version` in `pyproject.toml`, commit, then tag it `v<version>` and push the tag; dependants move to it by changing their tag and running `uv lock`.
-3. A `Taskfile.yml` with `setup`, `test` and `lint` tasks. `setup` runs `uv sync`, then ends with `.venv/bin/python -m cli_kit.link .`, from the tool's root, where Task runs its commands. That links each command in `[project.scripts]` from `.venv/bin` into `~/.local/bin`, or `$XDG_BIN_HOME`, checking all of them first. It skips links already in place, replaces ones left dangling by a moved checkout, and never replaces a command of the same name from elsewhere.
+3. A `Taskfile.yml` with `setup`, `test` and `lint` tasks. `setup` runs `uv sync`, then `.venv/bin/python -m cli_kit.link .`, and ends with `if command -v devbox >/dev/null && command -v direnv >/dev/null; then direnv allow; fi`, which allows the `.envrc` for devbox users who have direnv, and is skipped in CI and without devbox, since the `.envrc` only loads devbox. Task runs them from the tool's root. `cli_kit.link` links each command in `[project.scripts]` from `.venv/bin` into `~/.local/bin`, or `$XDG_BIN_HOME`, checking all of them first. It skips links already in place, replaces ones left dangling by a moved checkout, and never replaces a command of the same name from elsewhere.
 
 ## Adding a command to a tool
 
@@ -133,7 +133,7 @@ Once per machine:
 
 ```sh
 cd ~/projects/cli/cli-kit
-devbox run -- task setup   # uv sync, building .venv
+devbox run -- task setup   # uv sync, building .venv, then direnv allow
 ```
 
 Then:
