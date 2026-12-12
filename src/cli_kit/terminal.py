@@ -60,13 +60,13 @@ def ask(prompt: str) -> str:
     Raises Precondition when there is no terminal, as when an agent runs the command.
     """
     try:
-        terminal = open("/dev/tty", "r+")
+        # Unbuffered bytes, as a text wrapper opened for reading and writing must be seekable.
+        terminal = open("/dev/tty", "r+b", buffering=0)
     except OSError:
         raise Precondition("No terminal to confirm at.", "Run it yourself.") from None
     with terminal:
-        terminal.write(prompt)
-        terminal.flush()
-        return terminal.readline().strip()
+        terminal.write(prompt.encode())
+        return terminal.readline().decode(errors="replace").strip()
 
 
 def choose(prompt: str, options: Sequence[str]) -> int | None:

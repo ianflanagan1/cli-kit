@@ -2,6 +2,7 @@ import builtins
 import os
 import pty
 import re
+from collections.abc import Iterator
 
 import pytest
 
@@ -99,7 +100,10 @@ def test_keys_ending_before_a_choice_is_made_choose_nothing():
     assert chosen is None
 
 
-def test_a_real_terminal_is_read_a_key_at_a_time(monkeypatch: pytest.MonkeyPatch):
+@pytest.fixture
+def controller(monkeypatch: pytest.MonkeyPatch) -> Iterator[int]:
+    """The controlling end of a real terminal, which stands in for /dev/tty: what's written to it
+    is typed there, and what's shown there is read from it."""
     controller, device = pty.openpty()
     path = os.ttyname(device)
     real_open = builtins.open
@@ -108,12 +112,22 @@ def test_a_real_terminal_is_read_a_key_at_a_time(monkeypatch: pytest.MonkeyPatch
         return real_open(path if file == "/dev/tty" else file, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "open", the_pty)
+    yield controller
+    os.close(controller)
+    os.close(device)
+
+
+def test_asking_shows_the_prompt_and_returns_the_line_typed_without_surrounding_space(
+    controller: int,
+):
+    os.write(controller, b"  wt1 \n")
+    assert terminal.ask("Type it: ") == "wt1"
+    assert b"Type it: " in os.read(controller, 1024)
+
+
+def test_a_real_terminal_is_read_a_key_at_a_time(controller: int):
     os.write(controller, DOWN + DOWN + ENTER)
-    try:
-        assert terminal.choose("Mode?", OPTIONS) == 2
-    finally:
-        os.close(controller)
-        os.close(device)
+    assert terminal.choose("Mode?", OPTIONS) == 2
 
 
 LONG = ["local      landed on the trunk by hand, here, and only the trunk pushed", "skip"]
