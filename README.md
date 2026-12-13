@@ -44,7 +44,7 @@ Tools also follow these rules, which cli-kit can't enforce:
 
 Each tool is its own repository in `~/projects/cli/<tool>`, a uv project in its own devbox. Copy repo-tools for the shape:
 
-1. `devbox.json` that includes python-preset-ianf-strict-2's `plugin.json`, `"include": ["path:$HOME/projects/python/presets/python-preset-ianf-strict-2/src/python_preset_ianf_strict_2/plugin.json"]`, which brings Python, uv, go-task and coupled and keeps uv from fetching another Python, plus the programs its commands run. It defines no scripts. Beside it, the `.envrc` that `devbox generate direnv` writes, committed, so direnv puts the devbox's tools on the PATH in the tool's directory.
+1. `devbox.json` that includes python-preset-ianf-strict-2's `plugin.json`, `"include": ["github:ianflanagan1/python-preset-ianf-strict-2/v0.1.0?dir=src/python_preset_ianf_strict_2"]`, at the same tag as the preset's `[tool.uv.sources]` entry, which brings Python, uv, go-task and coupled and keeps uv from fetching another Python, plus the programs its commands run. It defines no scripts. Beside it, the `.envrc` that `devbox generate direnv` writes, committed, so direnv puts the devbox's tools on the PATH in the tool's directory.
 2. `pyproject.toml` depending on `cli-kit`, naming its commands under `[project.scripts]`, with its code in `src/<package>/` and its tests in `tests/`, and with `python-preset-ianf-strict-2` as its `dev` dependency group, from the same `[tool.uv.sources]` entry as cli-kit's, and no `[tool.ruff]` or `[tool.pytest]` of its own. Pin cli-kit to a release tag on GitHub, `cli-kit = { git = "https://github.com/ianflanagan1/cli-kit", tag = "v0.1.0" }` under `[tool.uv.sources]`, never to a branch or a sibling checkout's path, so the tool builds the same way on any machine. Take another tool's library the same way. To release, raise `version` in `pyproject.toml`, commit, then tag it `v<version>` and push the tag; dependants move to it by changing their tag and running `uv lock`.
 3. cli-kit's `Taskfile.yml`, `.githooks/pre-commit` and `.agent-worktrees.toml`, copied: each task runs the preset's, and `setup` also turns on the git hook. Add `.venv/bin/python -m cli_kit.link .` to `setup` after `uv sync`, guarded so it runs only in the main checkout (`[ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ]`), never in an agent slot, whose commands would then replace the main checkout's. `cli_kit.link` links each command in `[project.scripts]` from `.venv/bin` into `~/.local/bin`, or `$XDG_BIN_HOME`, checking all of them first. It skips links already in place, replaces ones left dangling by a moved checkout, and never replaces a command of the same name from elsewhere.
 
@@ -151,7 +151,7 @@ cli-kit's behaviour is every tool's behaviour, so change it test-first, and stat
 
 ## Development
 
-The tools, tasks and their settings come from python-preset-ianf-strict-2, which `pyproject.toml` takes as a dev dependency. Until it is published, it is read from its checkout at `~/projects/python/presets/python-preset-ianf-strict-2`.
+The tools, tasks and their settings come from python-preset-ianf-strict-2, which `pyproject.toml` takes as a dev dependency and `devbox.json` includes, both pinned to its release tag on GitHub.
 
 Once per clone:
 

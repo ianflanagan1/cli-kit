@@ -27,13 +27,13 @@ Run each as `devbox run -- task <name>`:
 ## Tools and layout
 
 The tools, tasks and their settings come from python-preset-ianf-strict-2
-(`~/projects/python/presets/python-preset-ianf-strict-2`): `devbox.json`
-includes its `plugin.json`, `pyproject.toml` takes it as the `dev` dependency
-group, which pins every tool in `uv.lock`, and each task in `Taskfile.yml` runs
-the preset's task of the same name from the copy in `.venv`. Change a check,
-or the Python pin, there, not here. Until the preset is published,
-`pyproject.toml` names it by absolute path, editable, so a change there takes
-effect here at once.
+(`~/projects/python/presets/python-preset-ianf-strict-2`), pinned to a release
+tag on GitHub: `devbox.json` includes its `plugin.json` at that tag,
+`pyproject.toml` takes it as the `dev` dependency group, which pins every tool
+in `uv.lock`, and each task in `Taskfile.yml` runs the preset's task of the
+same name from the copy in `.venv`. Change a check, or the Python pin, in the
+preset, not here; it reaches cli-kit once the preset is released and both tags
+here are raised, followed by `uv lock` and `task setup`.
 
 Read JSON and TOML with msgspec, into `@final` frozen dataclasses: the type
 checker can't follow what `json` and `tomllib` return, and ruff reports them.
@@ -41,8 +41,7 @@ checker can't follow what `json` and `tomllib` return, and ruff reports them.
 Parallel agent sessions each work in a slot of the agent worktree pool
 (`task agent:start`; see `~/projects/agent-worktrees/README.md`), configured by
 `.agent-worktrees.toml`. A slot is at `~/agent-worktrees/cli-kit/slot-NN`, so a
-path to anything outside the repository must not be relative: `devbox.json`
-includes the preset through `$HOME`, and `pyproject.toml` names it by absolute
-path. Each slot builds its own `.venv` from `uv.lock`.
+path to anything outside the repository must not be relative. Each slot builds
+its own `.venv` from `uv.lock`.
 
 @~/projects/agent-worktrees/AGENT.md
