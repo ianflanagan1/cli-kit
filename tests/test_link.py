@@ -176,3 +176,25 @@ def test_says_when_another_command_earlier_on_the_path_runs_instead(
         f"`one` runs {earlier / 'one'}, which is earlier on your PATH.",
         f"Remove it, or move {bin_dir} ahead of it in your shell's profile.",
     ]
+
+
+def test_a_command_devbox_puts_first_only_inside_its_own_project_still_counts_as_linked(
+    tmp_path: Path,
+    bin_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    # A project's devbox may ship one of its own commands, as the Python preset ships coupled to
+    # coupled itself. Inside devbox that copy comes first on the PATH; outside, the link does.
+    devbox_root = tmp_path / "tool"
+    root = project(tmp_path, "one", built=True)
+    shipped = devbox_root / ".devbox" / "nix" / "profile" / "default" / "bin"
+    shipped.mkdir(parents=True)
+    _ = (shipped / "one").write_text("#!/bin/sh\n")
+    (shipped / "one").chmod(0o755)
+    assert link.main([str(root)]) == 0
+    monkeypatch.setenv("DEVBOX_PROJECT_ROOT", str(devbox_root))
+    monkeypatch.setenv("PATH", f"{shipped}{os.pathsep}{bin_dir}")
+    _ = capsys.readouterr()
+    assert link.main([str(root)]) == 0
+    assert capsys.readouterr().out.splitlines()[-1].endswith("Already linked.")

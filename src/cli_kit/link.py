@@ -108,9 +108,15 @@ def _path_problems(bin_dir: Path, commands: list[str]) -> list[tuple[str, str]]:
                 "Add it in your shell's profile, so these commands run.",
             )
         ]
+    # Inside devbox, a command the project's own devbox ships comes first on the PATH, as the
+    # Python preset ships coupled to coupled itself; outside devbox the link runs, so that's fine.
+    devbox_root = os.environ.get("DEVBOX_PROJECT_ROOT")
+    devbox_dir = Path(devbox_root) / ".devbox" if devbox_root else None
     problems: list[tuple[str, str]] = []
     for command in commands:
         found = shutil.which(command)
+        if devbox_dir is not None and found and Path(found).is_relative_to(devbox_dir):
+            continue
         if found and Path(found) != bin_dir / command:
             problems.append(
                 (
