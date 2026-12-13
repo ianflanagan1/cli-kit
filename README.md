@@ -151,19 +151,17 @@ cli-kit's behaviour is every tool's behaviour, so change it test-first, and stat
 
 ## Development
 
-Once per machine:
+The tools, tasks and their settings come from python-preset-ianf-strict-2, which `pyproject.toml` takes as a dev dependency. Until it is published, it is read from its checkout at `~/projects/python/presets/python-preset-ianf-strict-2`.
+
+Once per clone:
 
 ```sh
 cd ~/projects/cli/cli-kit
-devbox run -- task setup   # uv sync, building .venv, then direnv allow
+devbox run -- task setup   # turns on the git pre-commit hook, builds .venv, then direnv allow
 ```
 
-Then:
+Before each commit the hook runs `task pre-commit`: it applies ruff's fixes and formatting, then runs ruff, basedpyright, vulture, `uv audit` and the unit tests, and adds the fixers' changes to the commit. Stage everything first (`git add -A`): the hook refuses a commit that leaves changes unstaged or files untracked. `devbox run -- task check` is CI's version: it changes nothing, fails where a fixer would change a file, and runs the integration tests too. `devbox run -- task --list` lists the rest.
 
-```sh
-devbox run -- task test    # pytest
-devbox run -- task lint    # ruff check and format
-devbox run -- task check   # lint, then test, failing on any problem
-```
+Tests are imported by path, so share test helpers through fixtures in `conftest.py`, not by importing it.
 
-Tests use `--import-mode=importlib`; share test helpers through fixtures in `conftest.py`, not by importing it.
+To run parallel Claude Code sessions, each in its own worktree, start each with `task agent:start` from the repository root. That needs the agent-worktrees repository checked out at `~/projects/agent-worktrees`; the other tasks work without it.

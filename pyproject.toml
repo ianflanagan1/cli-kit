@@ -8,18 +8,15 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+# The preset's dependencies are the tools its tasks run, pinned, so uv.lock pins them here.
+dev = ["python-preset-ianf-strict-2"]
+
+[tool.uv.sources]
+# By absolute path until the preset is published, so a slot of the agent worktree pool finds it
+# too; then by tag, as other first-party dependencies are.
+python-preset-ianf-strict-2 = { path = "/Users/ian/projects/python/presets/python-preset-ianf-strict-2", editable = true }
 
 [build-system]
 requires = ["uv_build>=0.9,<0.13"]
 build-backend = "uv_build"
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = ["--import-mode=importlib"]
-
-[tool.ruff]
-line-length = 100
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]

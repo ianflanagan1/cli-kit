@@ -1,11 +1,5 @@
 {
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.18.4/.schema/devbox.schema.json",
-  "packages": [
-    "python@3.13",
-    "uv@latest",
-    "go-task@3.53.1"
-  ],
-  "env": {
-    "UV_PYTHON_DOWNLOADS": "never"
-  }
+  "include": ["path:$HOME/projects/python/presets/python-preset-ianf-strict-2/src/python_preset_ianf_strict_2/plugin.json"],
+  "packages": []
 }
