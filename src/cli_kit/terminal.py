@@ -6,7 +6,9 @@ import termios
 import tty
 import unicodedata
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import ExitStack
 from enum import Enum
+from pathlib import Path
 from typing import assert_never
 
 from cli_kit.colour import BOLD, CYAN, RESET, Style
@@ -20,6 +22,8 @@ _SHOW_CURSOR = "\x1b[?25h"
 _ESCAPE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _FALLBACK_COLUMNS = 80
 """How wide to take a terminal that can't say."""
+_TERMINAL = Path("/dev/tty")
+"""The terminal the command runs at, whatever its stdin and stdout are."""
 
 
 def style() -> Style:
@@ -59,13 +63,13 @@ def ask(prompt: str) -> str:
     Reads the terminal itself rather than stdin, so piping an answer in doesn't answer it.
     Raises Precondition when there is no terminal, as when an agent runs the command.
     """
-    try:
-        # Unbuffered bytes, as a text wrapper opened for reading and writing must be seekable.
-        terminal = open("/dev/tty", "r+b", buffering=0)
-    except OSError:
-        raise Precondition("No terminal to confirm at.", "Run it yourself.") from None
-    with terminal:
-        terminal.write(prompt.encode())
+    with ExitStack() as stack:
+        try:
+            # Unbuffered bytes, as a text wrapper opened for reading and writing must be seekable.
+            terminal = stack.enter_context(_TERMINAL.open("r+b", buffering=0))
+        except OSError:
+            raise Precondition("No terminal to confirm at.", "Run it yourself.") from None
+        _ = terminal.write(prompt.encode())
         return terminal.readline().decode(errors="replace").strip()
 
 
@@ -76,19 +80,19 @@ def choose(prompt: str, options: Sequence[str]) -> int | None:
     Reads the terminal itself rather than stdin, as ask does. None when there is no terminal, as
     when an agent runs the command, so the caller carries on as if nothing was chosen.
     """
-    try:
-        # Unbuffered bytes, as a text wrapper opened for reading and writing must be seekable.
-        terminal = open("/dev/tty", "r+b", buffering=0)
-    except OSError:
-        return None
-    with terminal:
+    with ExitStack() as stack:
+        try:
+            # Unbuffered bytes, as a text wrapper opened for reading and writing must be seekable.
+            terminal = stack.enter_context(_TERMINAL.open("r+b", buffering=0))
+        except OSError:
+            return None
         fd = terminal.fileno()
         saved = termios.tcgetattr(fd)
         # TCSANOW keeps keys already typed, which TCSAFLUSH would throw away.
-        tty.setcbreak(fd, termios.TCSANOW)
+        _ = tty.setcbreak(fd, termios.TCSANOW)
 
         def show(text: str) -> None:
-            terminal.write(text.encode())
+            _ = terminal.write(text.encode())
 
         show(_HIDE_CURSOR)
         try:
@@ -117,7 +121,8 @@ def pick(
     fit = columns() - 1
     show(f"{clip(prompt, fit)}\n{_options(options, current, style, fit)}")
     for pressed in keys:
-        match _key(pressed):
+        key = _key(pressed)
+        match key:
             case _Key.UP:
                 current = max(current - 1, 0)
             case _Key.DOWN:
@@ -130,7 +135,7 @@ def pick(
             case _Key.OTHER:
                 continue
             case _:
-                assert_never(pressed)
+                assert_never(key)
         show(f"\x1b[{len(options)}F{_options(options, current, style, columns() - 1)}")
     return None
 

@@ -1,16 +1,26 @@
 """Claude, through Claude Code run headless, signed in as you, so it needs no API key."""
 
-import json
 import subprocess
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import assert_never
+from typing import assert_never, final
+
+import msgspec
 
 from cli_kit.models.agent import Announce, Ended, Failed, Finished, TimedOut
 
 CLAUDE = "claude"
+
+
+@final
+@dataclass(frozen=True)
+class _Answer:
+    """The part of Claude Code's JSON output it reads."""
+
+    result: str
+    is_error: bool = False
 
 
 @dataclass(frozen=True)
@@ -56,18 +66,16 @@ class ClaudeCode:
                 capture_output=True,
                 text=True,
                 timeout=self.timeout_seconds,
+                check=False,
             )
         except subprocess.TimeoutExpired:
             return TimedOut(self.timeout_seconds)
         except OSError as error:
             return Failed(str(error))
         try:
-            answer = json.loads(result.stdout)
-        except json.JSONDecodeError:
-            answer = None
-        said = answer.get("result") if isinstance(answer, dict) else None
-        if not isinstance(said, str):
+            answer = msgspec.json.decode(result.stdout, type=_Answer)
+        except msgspec.DecodeError:
             return Failed((result.stdout + result.stderr).strip())
-        if result.returncode != 0 or answer.get("is_error"):
-            return Failed(said)
-        return Finished(said)
+        if result.returncode != 0 or answer.is_error:
+            return Failed(answer.result)
+        return Finished(answer.result)

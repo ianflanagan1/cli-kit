@@ -85,18 +85,18 @@ class Token:
         if system == "Linux":
             return [
                 f"  secret-tool store --label='{self.name}' service {self.service}"
-                f" username <{self.username}>"
+                + f" username <{self.username}>"
             ]
         trust_no_app = ' -T ""' if self.confirm_each_read else ""
         lines = [
             "  printf 'Token: '; read -rs token; echo",
             f"  printf 'add-generic-password -a <{self.username}> -s {self.service}{trust_no_app}"
-            ' -w %s\\n\' "$token" | security -i; unset token',
+            + ' -w %s\\n\' "$token" | security -i; unset token',
         ]
         if self.confirm_each_read:
             lines.append(
                 "macOS will ask for your login password each time it's read: choose Allow, never"
-                " Always Allow."
+                + " Always Allow."
             )
         return lines
 

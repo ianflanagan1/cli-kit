@@ -1,13 +1,37 @@
 """Models behind an OpenAI-style chat completions API, which OpenAI, Google's Gemini and
 Mistral each offer, with an API key from the system credential store."""
 
+import http.client
 import json
-import urllib.error
-import urllib.request
+import urllib.parse
 from dataclasses import dataclass
+from http import HTTPStatus
+from typing import final
+
+import msgspec
 
 from cli_kit.credentials import Token
 from cli_kit.models.agent import Announce
+
+
+@final
+@dataclass(frozen=True)
+class _Message:
+    content: str
+
+
+@final
+@dataclass(frozen=True)
+class _Choice:
+    message: _Message
+
+
+@final
+@dataclass(frozen=True)
+class _Answer:
+    """The part of a chat completion reply reads."""
+
+    choices: list[_Choice]
 
 
 @dataclass(frozen=True)
@@ -23,18 +47,26 @@ class ChatCompletions:
         """Raises Precondition, saying how to store it, when the key isn't stored."""
         key = self.key.read().token
         self.announce(purpose)
-        request = urllib.request.Request(
-            self.url,
-            data=json.dumps(
-                {"model": self.model, "messages": [{"role": "user", "content": prompt}]}
-            ).encode(),
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-            method="POST",
-        )
+        body = json.dumps(
+            {"model": self.model, "messages": [{"role": "user", "content": prompt}]}
+        ).encode()
+        headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        url = urllib.parse.urlsplit(self.url)
+        target = urllib.parse.urlunsplit(("", "", url.path, url.query, ""))
+        connection = http.client.HTTPSConnection(url.netloc, timeout=self.timeout_seconds)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
-                answer = json.load(response)
-            text = answer["choices"][0]["message"]["content"]
-        except (urllib.error.URLError, TimeoutError, ValueError, LookupError, TypeError):
+            connection.request("POST", target, body, headers)
+            response = connection.getresponse()
+            status = response.status
+            answer = response.read()
+        except (OSError, http.client.HTTPException):
             return None
-        return text if isinstance(text, str) else None
+        finally:
+            connection.close()
+        if not HTTPStatus.OK <= status < HTTPStatus.MULTIPLE_CHOICES:
+            return None
+        try:
+            choices = msgspec.json.decode(answer, type=_Answer).choices
+        except msgspec.DecodeError:
+            return None
+        return choices[0].message.content if choices else None

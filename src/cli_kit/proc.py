@@ -6,7 +6,7 @@ import subprocess
 from cli_kit.outcome import Failure
 
 
-def output(*args: str, input: str | None = None, env: dict[str, str] | None = None) -> str:
+def output(*args: str, stdin: str | None = None, env: dict[str, str] | None = None) -> str:
     """Runs a command and returns its stdout without the trailing newline.
 
     env: variables to set for the command, on top of this process's environment.
@@ -16,7 +16,7 @@ def output(*args: str, input: str | None = None, env: dict[str, str] | None = No
         args,
         capture_output=True,
         text=True,
-        input=input,
+        input=stdin,
         env=os.environ | env if env else None,
         check=False,
     )

@@ -21,18 +21,19 @@ def tools(project: Path) -> Path:
 
 
 def test_puts_the_tools_devbox_packages_first_on_the_path(project: Path):
-    bin = tools(project)
+    bin_path = tools(project)
     devbox.use_tools()
-    assert os.environ["PATH"] == f"{bin}{os.pathsep}/usr/bin"
+    assert os.environ["PATH"] == f"{bin_path}{os.pathsep}/usr/bin"
 
 
 def test_adds_them_only_once(project: Path):
-    bin = tools(project)
+    bin_path = tools(project)
     devbox.use_tools()
     devbox.use_tools()
-    assert os.environ["PATH"] == f"{bin}{os.pathsep}/usr/bin"
+    assert os.environ["PATH"] == f"{bin_path}{os.pathsep}/usr/bin"
 
 
-def test_leaves_the_path_alone_outside_a_project(project: Path):
+@pytest.mark.usefixtures("project")
+def test_leaves_the_path_alone_outside_a_project():
     devbox.use_tools()
     assert os.environ["PATH"] == "/usr/bin"

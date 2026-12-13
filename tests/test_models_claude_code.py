@@ -2,7 +2,9 @@
 
 import json
 import stat
+from collections.abc import Callable
 from pathlib import Path
+from typing import final
 
 import pytest
 
@@ -10,14 +12,18 @@ from cli_kit.models import claude_code
 from cli_kit.models.agent import Failed, Finished, TimedOut
 from cli_kit.models.claude_code import ClaudeCode
 
+type Install = Callable[[str], Path]
+"""Makes claude a script that runs the sh body given, and returns the log of its calls."""
 
-def ignore(line: str) -> None:
-    pass
+
+def ignore(_line: str) -> None:
+    """An announcer that shows nothing."""
 
 
 FINISHED = json.dumps({"type": "result", "is_error": False, "result": "✅ Committed."})
 
 
+@final
 class Said:
     """An announcer that records what it was told, and whether claude had run by then."""
 
@@ -32,13 +38,13 @@ class Said:
 
 
 @pytest.fixture
-def claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Install:
     """Makes claude a script that records its arguments and stdin, then runs body."""
     script = tmp_path / "claude"
     log = tmp_path / "log"
 
     def install(body: str) -> Path:
-        script.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {log}\ncat >> {log}\n{body}\n')
+        _ = script.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {log}\ncat >> {log}\n{body}\n')
         script.chmod(script.stat().st_mode | stat.S_IEXEC)
         monkeypatch.setattr(claude_code, "CLAUDE", str(script))
         return log
@@ -46,7 +52,7 @@ def claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     return install
 
 
-def test_the_prompt_goes_to_claude_on_stdin_with_no_tools(claude):
+def test_the_prompt_goes_to_claude_on_stdin_with_no_tools(claude: Install):
     answer = json.dumps({"type": "result", "is_error": False, "result": "Sorts socks."})
     log = claude(f"echo '{answer}'")
     assert ClaudeCode("haiku", 5, ignore).reply("Describe it.", "Describing it") == "Sorts socks."
@@ -56,19 +62,19 @@ def test_the_prompt_goes_to_claude_on_stdin_with_no_tools(claude):
     assert called[-1] == "Describe it."
 
 
-def test_an_error_result_is_no_reply(claude):
+def test_an_error_result_is_no_reply(claude: Install):
     answer = json.dumps({"type": "result", "is_error": True, "result": "Not logged in"})
-    claude(f"echo '{answer}'")
+    _ = claude(f"echo '{answer}'")
     assert ClaudeCode("haiku", 5, ignore).reply("Describe it.", "Describing it") is None
 
 
-def test_a_failed_run_is_no_reply(claude):
-    claude("exit 1")
+def test_a_failed_run_is_no_reply(claude: Install):
+    _ = claude("exit 1")
     assert ClaudeCode("haiku", 5, ignore).reply("Describe it.", "Describing it") is None
 
 
-def test_output_that_is_not_json_is_no_reply(claude):
-    claude("echo hello")
+def test_output_that_is_not_json_is_no_reply(claude: Install):
+    _ = claude("echo hello")
     assert ClaudeCode("haiku", 5, ignore).reply("Describe it.", "Describing it") is None
 
 
@@ -77,8 +83,8 @@ def test_a_missing_claude_is_no_reply(tmp_path: Path, monkeypatch: pytest.Monkey
     assert ClaudeCode("haiku", 5, ignore).reply("Describe it.", "Describing it") is None
 
 
-def test_a_run_that_takes_longer_than_its_timeout_is_no_reply(claude):
-    claude("sleep 5")
+def test_a_run_that_takes_longer_than_its_timeout_is_no_reply(claude: Install):
+    _ = claude("sleep 5")
     assert ClaudeCode("haiku", 0.2, ignore).reply("Describe it.", "Describing it") is None
 
 
@@ -86,12 +92,12 @@ def test_a_run_that_takes_longer_than_its_timeout_is_no_reply(claude):
 
 
 def test_an_agent_runs_the_prompt_in_the_workspace_able_to_read_the_other_directories(
-    claude, tmp_path: Path
+    claude: Install, tmp_path: Path
 ):
     workspace, shared = tmp_path / "repo", tmp_path / "shared"
     workspace.mkdir()
     log = claude(f"pwd > {tmp_path / 'cwd'}; echo '{FINISHED}'")
-    ClaudeCode("opus", 5, ignore).run("/ianf-commit", workspace, [shared], "Committing")
+    _ = ClaudeCode("opus", 5, ignore).run("/ianf-commit", workspace, [shared], "Committing")
     called = log.read_text().splitlines()
     assert called[:4] == ["--print", "/ianf-commit", "--model", "opus"]
     assert called[called.index("--add-dir") + 1] == str(shared)
@@ -99,29 +105,35 @@ def test_an_agent_runs_the_prompt_in_the_workspace_able_to_read_the_other_direct
     assert Path((tmp_path / "cwd").read_text().strip()).resolve() == workspace.resolve()
 
 
-def test_with_no_model_an_agent_runs_on_the_one_claude_code_is_set_to(claude, tmp_path: Path):
+def test_with_no_model_an_agent_runs_on_the_one_claude_code_is_set_to(
+    claude: Install, tmp_path: Path
+):
     log = claude(f"echo '{FINISHED}'")
-    ClaudeCode(None, 5, ignore).run("/ianf-commit", tmp_path, [], "Committing")
+    _ = ClaudeCode(None, 5, ignore).run("/ianf-commit", tmp_path, [], "Committing")
     assert "--model" not in log.read_text().splitlines()
 
 
-def test_an_agent_run_that_finishes_gives_what_it_said(claude, tmp_path: Path):
-    claude(f"echo '{FINISHED}'")
+def test_an_agent_run_that_finishes_gives_what_it_said(claude: Install, tmp_path: Path):
+    _ = claude(f"echo '{FINISHED}'")
     assert ClaudeCode(None, 5, ignore).run("/ianf-commit", tmp_path, [], "Committing") == Finished(
         "✅ Committed."
     )
 
 
-def test_an_agent_run_whose_result_is_an_error_failed_with_what_it_said(claude, tmp_path: Path):
+def test_an_agent_run_whose_result_is_an_error_failed_with_what_it_said(
+    claude: Install, tmp_path: Path
+):
     answer = json.dumps({"type": "result", "is_error": True, "result": "Not logged in"})
-    claude(f"echo '{answer}'")
+    _ = claude(f"echo '{answer}'")
     assert ClaudeCode(None, 5, ignore).run("/ianf-commit", tmp_path, [], "Committing") == Failed(
         "Not logged in"
     )
 
 
-def test_an_agent_run_with_output_that_is_not_json_failed_with_its_output(claude, tmp_path: Path):
-    claude("echo out; echo err >&2; exit 1")
+def test_an_agent_run_with_output_that_is_not_json_failed_with_its_output(
+    claude: Install, tmp_path: Path
+):
+    _ = claude("echo out; echo err >&2; exit 1")
     assert ClaudeCode(None, 5, ignore).run("/ianf-commit", tmp_path, [], "Committing") == Failed(
         "out\nerr"
     )
@@ -134,8 +146,8 @@ def test_an_agent_run_of_a_missing_claude_failed(tmp_path: Path, monkeypatch: py
     )
 
 
-def test_an_agent_run_that_takes_longer_than_its_timeout_timed_out(claude, tmp_path: Path):
-    claude("sleep 5")
+def test_an_agent_run_that_takes_longer_than_its_timeout_timed_out(claude: Install, tmp_path: Path):
+    _ = claude("sleep 5")
     assert ClaudeCode(None, 0.2, ignore).run(
         "/ianf-commit", tmp_path, [], "Committing"
     ) == TimedOut(0.2)
@@ -144,18 +156,18 @@ def test_an_agent_run_that_takes_longer_than_its_timeout_timed_out(claude, tmp_p
 # --- Saying what's starting
 
 
-def test_a_reply_says_its_purpose_before_claude_runs(claude, tmp_path: Path):
+def test_a_reply_says_its_purpose_before_claude_runs(claude: Install):
     answer = json.dumps({"type": "result", "is_error": False, "result": "Sorts socks."})
     log = claude(f"echo '{answer}'")
     said = Said(log)
-    ClaudeCode("haiku", 5, said).reply("Describe it.", "Writing a description for me/thing")
+    _ = ClaudeCode("haiku", 5, said).reply("Describe it.", "Writing a description for me/thing")
     assert said.lines == ["Writing a description for me/thing"]
     assert said.before_claude == [True]
 
 
-def test_an_agent_run_says_its_purpose_before_claude_runs(claude, tmp_path: Path):
+def test_an_agent_run_says_its_purpose_before_claude_runs(claude: Install, tmp_path: Path):
     log = claude(f"echo '{FINISHED}'")
     said = Said(log)
-    ClaudeCode(None, 5, said).run("/ianf-commit", tmp_path, [], "Committing with /ianf-commit")
+    _ = ClaudeCode(None, 5, said).run("/ianf-commit", tmp_path, [], "Committing with /ianf-commit")
     assert said.lines == ["Committing with /ianf-commit"]
     assert said.before_claude == [True]

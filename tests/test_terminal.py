@@ -1,8 +1,10 @@
-import builtins
+import io
 import os
 import pty
 import re
 from collections.abc import Iterator
+from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -14,24 +16,26 @@ UP = b"\x1b[A"
 DOWN = b"\x1b[B"
 ENTER = b"\n"
 OPTIONS = ["local", "pr-rebase", "pr-merge", "skip"]
+TTY = Path("/dev/tty")
 
 
-def no_tty(path, *args, **kwargs):
-    raise OSError(6, "Device not configured", path)
+def no_tty(path: Path, *_args: object, **_kwargs: object) -> NoReturn:
+    """Path.open where there is no terminal, as when an agent runs the command."""
+    raise OSError(6, "Device not configured", str(path))
 
 
 def test_fails_when_there_is_no_terminal(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(builtins, "open", no_tty)
+    monkeypatch.setattr(Path, "open", no_tty)
     with pytest.raises(Precondition, match="No terminal"):
-        terminal.ask("Type it: ")
+        _ = terminal.ask("Type it: ")
 
 
 def test_choosing_with_no_terminal_chooses_nothing(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(builtins, "open", no_tty)
+    monkeypatch.setattr(Path, "open", no_tty)
     assert terminal.choose("Mode?", OPTIONS) is None
 
 
-def pick(*keys: bytes) -> tuple[int, str]:
+def pick(*keys: bytes) -> tuple[int | None, str]:
     shown: list[str] = []
     chosen = terminal.pick(
         "Mode?", OPTIONS, iter(keys), shown.append, Style(enabled=False), lambda: 80
@@ -89,7 +93,9 @@ def test_once_chosen_the_options_give_way_to_the_prompt_and_the_choice_under_it(
 def test_the_choice_stays_in_sight_however_long_the_prompt_is_cut():
     shown: list[str] = []
     prompt = "How and where does work reach the trunk in a long-named repository?"
-    terminal.pick(prompt, LONG, iter([DOWN, ENTER]), shown.append, Style(False), lambda: 30)
+    _ = terminal.pick(
+        prompt, LONG, iter([DOWN, ENTER]), shown.append, Style(enabled=False), lambda: 30
+    )
     assert rows(shown[-1])[-2:] == ["  ❯ skip", ""]
 
 
@@ -106,12 +112,13 @@ def controller(monkeypatch: pytest.MonkeyPatch) -> Iterator[int]:
     is typed there, and what's shown there is read from it."""
     controller, device = pty.openpty()
     path = os.ttyname(device)
-    real_open = builtins.open
 
-    def the_pty(file, *args, **kwargs):
-        return real_open(path if file == "/dev/tty" else file, *args, **kwargs)
+    def the_pty(file: Path, *_args: object, **_kwargs: object) -> io.FileIO:
+        """Path.open, unbuffered for reading and writing, of the terminal and nothing else."""
+        assert file == TTY
+        return io.FileIO(path, "r+")
 
-    monkeypatch.setattr(builtins, "open", the_pty)
+    monkeypatch.setattr(Path, "open", the_pty)
     yield controller
     os.close(controller)
     os.close(device)
@@ -120,13 +127,13 @@ def controller(monkeypatch: pytest.MonkeyPatch) -> Iterator[int]:
 def test_asking_shows_the_prompt_and_returns_the_line_typed_without_surrounding_space(
     controller: int,
 ):
-    os.write(controller, b"  wt1 \n")
+    _ = os.write(controller, b"  wt1 \n")
     assert terminal.ask("Type it: ") == "wt1"
     assert b"Type it: " in os.read(controller, 1024)
 
 
 def test_a_real_terminal_is_read_a_key_at_a_time(controller: int):
-    os.write(controller, DOWN + DOWN + ENTER)
+    _ = os.write(controller, DOWN + DOWN + ENTER)
     assert terminal.choose("Mode?", OPTIONS) == 2
 
 
@@ -136,9 +143,12 @@ LONG = ["local      landed on the trunk by hand, here, and only the trunk pushed
 def test_each_line_is_cut_to_fit_the_terminal_so_a_redraw_moves_up_over_every_row():
     shown: list[str] = []
     prompt = "How and where does work reach the trunk in a long-named repository?"
-    terminal.pick(prompt, LONG, iter([DOWN, UP, ENTER]), shown.append, Style(False), lambda: 30)
+    _ = terminal.pick(
+        prompt, LONG, iter([DOWN, UP, ENTER]), shown.append, Style(enabled=False), lambda: 30
+    )
     drawn = rows("".join(shown))
-    assert drawn and all(terminal.width(line) < 30 for line in drawn)
+    assert drawn
+    assert all(terminal.width(line) < 30 for line in drawn)
     assert "    local      landed on the…" in drawn
     assert drawn[0] == "How and where does work reac…"
 
@@ -146,7 +156,9 @@ def test_each_line_is_cut_to_fit_the_terminal_so_a_redraw_moves_up_over_every_ro
 def test_the_width_is_measured_again_for_each_redraw():
     shown: list[str] = []
     widths = iter([80, 20, 20])
-    terminal.pick("Mode?", LONG, iter([DOWN, ENTER]), shown.append, Style(False), widths.__next__)
+    _ = terminal.pick(
+        "Mode?", LONG, iter([DOWN, ENTER]), shown.append, Style(enabled=False), widths.__next__
+    )
     assert "  ❯ local      lan…" not in shown[0]
     assert "    local      lan…" in rows(shown[1])
 

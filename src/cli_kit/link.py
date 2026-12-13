@@ -7,21 +7,46 @@ after moving a checkout: a link left dangling is replaced, but a command of the 
 elsewhere is left alone.
 """
 
+import argparse
 import os
 import shutil
 import sys
-import tomllib
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import final
+
+import msgspec
 
 from cli_kit import cli
 from cli_kit.outcome import Done, NothingToDo, Precondition, changed
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = cli.ArgumentParser(prog="python -m cli_kit.link", description=__doc__)
-    parser.add_argument("project", nargs="?", default=".", help="default: the current directory")
-    args = parser.parse_args(argv)
+@final
+class _Arguments(argparse.Namespace):
+    project: str = "."
+
+
+def main(argv: list[str] | None) -> int:
+    parser = cli.ArgumentParser("python -m cli_kit.link", __doc__, add_help=True)
+    _ = parser.add_argument(
+        "project", nargs="?", default=".", help="default: the current directory"
+    )
+    args = parser.parse_args(argv, namespace=_Arguments())
     return cli.finish("link", lambda: link(Path(args.project).resolve(), bin_dir()))
+
+
+@final
+@dataclass(frozen=True)
+class _Project:
+    scripts: dict[str, str] = field(default_factory=dict[str, str])
+
+
+@final
+@dataclass(frozen=True)
+class _Pyproject:
+    """The part of a pyproject.toml link reads."""
+
+    project: _Project = field(default_factory=_Project)
 
 
 def bin_dir() -> Path:
@@ -34,7 +59,10 @@ def link(project: Path, bin_dir: Path) -> Done | NothingToDo:
     pyproject = project / "pyproject.toml"
     if not pyproject.is_file():
         raise Precondition(f"No pyproject.toml in {project}.")
-    commands = list(tomllib.loads(pyproject.read_text()).get("project", {}).get("scripts", {}))
+    try:
+        commands = list(msgspec.toml.decode(pyproject.read_text(), type=_Pyproject).project.scripts)
+    except msgspec.DecodeError as error:
+        raise Precondition(f"{pyproject} isn't valid: {error}.") from None
     if not commands:
         return NothingToDo("No commands to link.")
 
@@ -68,7 +96,7 @@ def link(project: Path, bin_dir: Path) -> Done | NothingToDo:
 
 def _target(path: Path) -> str | None:
     """Where the link at path points, or None when it isn't a link."""
-    return os.readlink(path) if path.is_symlink() else None
+    return str(path.readlink()) if path.is_symlink() else None
 
 
 def _path_problems(bin_dir: Path, commands: list[str]) -> list[tuple[str, str]]:
@@ -80,7 +108,7 @@ def _path_problems(bin_dir: Path, commands: list[str]) -> list[tuple[str, str]]:
                 "Add it in your shell's profile, so these commands run.",
             )
         ]
-    problems = []
+    problems: list[tuple[str, str]] = []
     for command in commands:
         found = shutil.which(command)
         if found and Path(found) != bin_dir / command:
@@ -94,4 +122,4 @@ def _path_problems(bin_dir: Path, commands: list[str]) -> list[tuple[str, str]]:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(None))

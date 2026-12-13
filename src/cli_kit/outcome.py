@@ -17,6 +17,7 @@ the wait isn't silent.
 """
 
 import sys
+from typing import final
 
 from cli_kit.colour import GREY, Style
 
@@ -24,6 +25,7 @@ STARTING = "…"
 """What marks a step as under way, before the step's description."""
 
 
+@final
 class Done:
     """The command changed state as asked. summary is a sentence, such as "Archived."; details
     are the result, such as a URL, in as few lines as it takes."""
@@ -33,6 +35,7 @@ class Done:
         self.details = details
 
 
+@final
 class NothingToDo:
     """There was nothing to do. summary is a sentence, such as "Already archived."."""
 
@@ -45,8 +48,8 @@ class Problem(Exception):
 
     def __init__(self, message: str, *details: str) -> None:
         super().__init__(message)
-        self.message = message
-        self.details = details
+        self.message: str = message
+        self.details: tuple[str, ...] = details
 
 
 class Precondition(Problem):

@@ -1,6 +1,7 @@
 """When output is coloured, and how text is styled."""
 
 import io
+from typing import override
 
 import pytest
 
@@ -8,6 +9,7 @@ from cli_kit.colour import BOLD, RESET, Style, wants_colour
 
 
 class Terminal(io.StringIO):
+    @override
     def isatty(self) -> bool:
         return True
 

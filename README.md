@@ -14,7 +14,7 @@ The framework my command line tools are built on: subcommands, help, exit status
 
 cli-kit gives every tool built on `cli_kit.cli.run`:
 
-- **Help:** `<tool> help`, `-h`, `--help`, or no command at all, lists the commands with their arguments. `<tool> help <command>` or `<tool> <command> --help` shows one command in full. Placeholders are in angle brackets and a fixed set of values is written as alternatives, `release <dir> patch|minor|major`, so what you type reads differently from what you fill in. On a terminal, headings and command names are bold, command summaries grey, options cyan and placeholders yellow; `NO_COLOR` turns colour off and `FORCE_COLOR` keeps it when piping. A standalone command such as repo-list gets the same by building its parser with `cli.ArgumentParser`. For colour in a command's own output, make a `colour.Style.for_stream(sys.stdout)` and style text with it.
+- **Help:** `<tool> help`, `-h`, `--help`, or no command at all, lists the commands with their arguments. `<tool> help <command>` or `<tool> <command> --help` shows one command in full. Placeholders are in angle brackets and a fixed set of values is written as alternatives, `release <dir> patch|minor|major`, so what you type reads differently from what you fill in. On a terminal, headings and command names are bold, command summaries grey, options cyan and placeholders yellow; `NO_COLOR` turns colour off and `FORCE_COLOR` keeps it when piping. A standalone command such as repo-list gets the same by building its parser with `cli.ArgumentParser(prog, description, add_help=True)`, and parsing into its own `argparse.Namespace` subclass, as `cli_kit.link` does. For colour in a command's own output, make a `colour.Style.for_stream(sys.stdout)` and style text with it.
 - **Outcomes:** every command ends with one status line, in the same scheme as my skills:
 
   | Line | Outcome | A command… | Exit |
@@ -35,6 +35,7 @@ Tools also follow these rules, which cli-kit can't enforce:
 
 - Run on macOS and Linux, every feature on both.
 - Use the standard library first. Add a dependency to a tool's `pyproject.toml` only when it saves real work.
+- Read JSON and TOML with msgspec, which cli-kit depends on: `msgspec.json.decode(data, type=...)` or `msgspec.toml.decode`, into `@final` frozen dataclasses, catching `msgspec.DecodeError`. The type checker can't follow what the standard library's `json` and `tomllib` return.
 - Make every command safe to re-run: skip each step that's already done.
 - Never put a secret on a command line. Declare it as a `credentials.Token` and read it from that (see [Credentials](#credentials)), and pass it on stdin or in an environment variable.
 - Guard a destructive command with typed confirmation (`cli_kit.terminal.ask`) and a separate token with the extra scope. See repo-tools' [Guarding delete](../repo-tools/README.md#guarding-delete).
@@ -49,7 +50,28 @@ Each tool is its own repository in `~/projects/cli/<tool>`, a uv project in its 
 
 ## Adding a command to a tool
 
-Add a module to the tool's `commands/` with a `register(subparsers: cli.Subparsers)` function, which adds its parser and sets its `run`, and list the module in the tool's `__main__.py`. Its help line comes from `register`. Don't set `formatter_class`: cli-kit gives every command its own, which keeps the description's line breaks.
+Add a module to the tool's `commands/` with a `register(subparsers: cli.Subparsers)` function, and list the module in the tool's `__main__.py`. `register` adds the command with `subparsers.add_command(name, summary, description, arguments, run)`, then adds its arguments to the parser that returns. `arguments` is a subclass of `argparse.Namespace` that declares the type of each argument, under its `dest`, so the type checker knows what `run` is given:
+
+```python
+@final
+class _Arguments(argparse.Namespace):
+    repo: str
+    since: str | None = None
+
+
+def register(subparsers: cli.Subparsers) -> None:
+    parser = subparsers.add_command(
+        "sync",
+        "read the delivery data",
+        __doc__,
+        _Arguments,
+        lambda args: sync(args.repo, args.since),
+    )
+    _ = parser.add_argument("repo")
+    _ = parser.add_argument("--since")
+```
+
+The summary is the command's line in the overview. `add_unlisted_command` adds one left out of it, such as an old name kept working, which argparse calls deprecated when it's used. Don't set `formatter_class`: cli-kit gives every command its own, which keeps the description's line breaks.
 
 ## Credentials
 
