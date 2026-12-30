@@ -74,7 +74,7 @@ def test_running_it_again_has_nothing_to_do(tmp_path: Path, capsys: pytest.Captu
 
 
 @pytest.mark.usefixtures("capsys")
-def test_a_link_left_dangling_by_a_moved_checkout_is_replaced(tmp_path: Path, bin_dir: Path):
+def test_a_link_left_dangling_by_a_moved_clone_is_replaced(tmp_path: Path, bin_dir: Path):
     root = project(tmp_path, "one", built=True)
     bin_dir.mkdir()
     (bin_dir / "one").symlink_to(tmp_path / "gone" / ".venv" / "bin" / "one")

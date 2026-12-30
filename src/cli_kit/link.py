@@ -3,7 +3,7 @@ from the project's .venv/bin into $XDG_BIN_HOME, or ~/.local/bin without it.
 
 Each tool's `devbox run -- task setup` runs it after `uv sync`. The commands are console
 scripts pointing at the Python devbox pins, so they run without starting devbox. Run it again
-after moving a checkout: a link left dangling is replaced, but a command of the same name from
+after moving a clone: a link left dangling is replaced, but a command of the same name from
 elsewhere is left alone.
 """
 
@@ -88,7 +88,7 @@ def link(project: Path, bin_dir: Path) -> Done | NothingToDo:
     bin_dir.mkdir(parents=True, exist_ok=True)
     for command in todo:
         target = bin_dir / command
-        target.unlink(missing_ok=True)  # a link left dangling by a moved checkout
+        target.unlink(missing_ok=True)  # a link left dangling by a moved clone
         target.symlink_to(sources[command])
         changed(f"Linked {target} → {sources[command]}")
     return Done("Linked.", *(line for problem in problems for line in problem))
